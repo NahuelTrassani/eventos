@@ -1,12 +1,12 @@
 # API REST - Plataforma de Eventos e Inscripciones
 
-Pre-entrega 2 del curso Programación Backend II (CoderHouse).
+Pre-entrega 3 del curso Programación Backend II (CoderHouse).
 
 API REST construida con Express y MongoDB para publicar eventos y, en las próximas etapas, gestionar inscripciones.
 
-Sobre la base de la entrega anterior, esta etapa incorpora el **registro seguro de usuarios**: `POST /api/sessions/register` valida los datos, normaliza el email, rechaza duplicados, guarda la contraseña hasheada con **bcrypt** y responde sin exponerla.
+Sobre la base de las entregas anteriores, esta etapa incorpora la **autenticación con JWT y cookies**: login con contraseña verificada con **bcrypt**, generación de un **JWT** guardado en una cookie `httpOnly`, la ruta protegida `GET /api/sessions/current` y el logout.
 
-El registro recorre todas las capas: router, controller, service, repository y DAO. La lógica vive en el service y el hash en un helper reutilizable de `utils/`. Los errores de toda la API se responden en JSON con un mismo formato, mediante middlewares globales.
+El registro y el login recorren todas las capas: router, controller, service, repository y DAO. La lógica vive en el service; el hash, la firma del token y la autenticación viven en helpers y middlewares reutilizables. Los errores de toda la API se responden en JSON con un mismo formato, mediante middlewares globales.
 
 ## Temática
 
@@ -18,8 +18,11 @@ Plataforma general de eventos: recitales, conferencias, talleres y otras activid
 - Express 5
 - MongoDB Atlas y Mongoose
 - bcrypt
+- jsonwebtoken
+- cookie-parser
 - dotenv
 - pnpm
+- node:test y supertest
 
 ## Instalación
 
@@ -37,25 +40,36 @@ Crear un archivo `.env` en la raíz a partir de `.env.example`:
 PORT=3000
 NODE_ENV=development
 MONGO_URL=mongodb+srv://[USUARIO]:[CONTRASENA]@[CLUSTER].mongodb.net/[BASE]?appName=[APP]
-JWT_SECRET=
+JWT_SECRET=[CLAVE_SECRETA]
+JWT_EXPIRES_IN=1h
 ```
 
-| Variable     | Descripción                                                        |
-| ------------ | ------------------------------------------------------------------ |
-| `PORT`       | Puerto en el que escucha el servidor                               |
-| `NODE_ENV`   | Entorno de ejecución                                               |
-| `MONGO_URL`  | Cadena de conexión a MongoDB Atlas                                 |
-| `JWT_SECRET` | Clave para firmar tokens, reservada para la etapa de autenticación |
+| Variable         | Descripción                                                    |
+| ---------------- | -------------------------------------------------------------- |
+| `PORT`           | Puerto en el que escucha el servidor                           |
+| `NODE_ENV`       | Entorno de ejecución. En `production` la cookie es `secure`    |
+| `MONGO_URL`      | Cadena de conexión a MongoDB Atlas                             |
+| `JWT_SECRET`     | Clave con la que se firman y verifican los tokens              |
+| `JWT_EXPIRES_IN` | Duración del token, por ejemplo `1h`                           |
 
-Si falta `PORT`, `NODE_ENV` o `MONGO_URL`, la aplicación informa cuál es y no arranca.
+Si falta alguna variable, la aplicación informa cuál es y no arranca.
 
 ## Ejecución
 
 ```bash
-pnpm dev
+pnpm dev     # desarrollo, se reinicia al guardar cambios
+pnpm start   # ejecución normal
 ```
 
 El servidor primero se conecta a la base y después empieza a escuchar. Si la conexión falla, el proceso termina con el error.
+
+## Tests
+
+```bash
+pnpm test
+```
+
+Los tests de `tests/sessions.test.js` usan la base configurada en `.env` y recorren el flujo de registro, login, `current` y logout, incluidos los casos de error. Al terminar borran el usuario que crean.
 
 ## Estructura
 
@@ -76,7 +90,7 @@ src/
 │   └── sessions.controller.js
 ├── services/
 │   ├── events.service.js
-│   └── sessions.service.js         lógica del registro
+│   └── sessions.service.js         lógica del registro y el login
 ├── repositories/
 │   ├── events.repository.js
 │   └── users.repository.js
@@ -87,10 +101,12 @@ src/
 │   ├── User.js
 │   └── Event.js
 ├── middlewares/
+│   ├── auth.middleware.js          verifica el JWT de la cookie
 │   ├── notFound.middleware.js      responde 404 a rutas inexistentes
-│   └── errorHandler.middleware.js  responde los errores no controlados
+│   └── errorHandler.middleware.js  responde los errores de toda la API
 └── utils/
-    └── hash.js                     hash y comparación de contraseñas con bcrypt
+    ├── hash.js                     hash y comparación de contraseñas con bcrypt
+    └── jwt.js                      firma y verificación de tokens
 ```
 
 ## Arquitectura en capas
@@ -108,7 +124,7 @@ Router → Controller → Service → Repository → DAO → Model → MongoDB
 | DAO        | Ejecuta las operaciones sobre la base           |
 | Model      | Define la estructura de los documentos          |
 
-`health` usa solo router y controller, porque no accede a datos. El registro de `sessions` usa el repository y el DAO de usuarios.
+`health` usa solo router y controller, porque no accede a datos. El registro y el login de `sessions` usan el repository y el DAO de usuarios.
 
 ## Manejo de errores
 
@@ -118,7 +134,9 @@ Todas las respuestas de error tienen el mismo formato:
 { "status": "error", "message": "..." }
 ```
 
-- **Errores de negocio:** el service los lanza con su código HTTP (`400` o `409`) y el controller responde con ese código.
+- **Errores de negocio:** el service los lanza con su código HTTP (`400`, `401` o `409`). Los controllers no los capturan: Express 5 los deriva a `errorHandler`, que responde con ese código.
+- **Email duplicado a nivel base** (código `11000` de MongoDB): `errorHandler` responde `409`.
+- **Sin autenticación:** `auth` responde `401` si no hay cookie o el token es inválido o expiró.
 - **Rutas inexistentes:** `notFound` responde `404`.
 - **Errores no controlados**, como un body con JSON mal formado: `errorHandler` responde con su código, o con `500` si es un error interno, sin exponer el detalle.
 
@@ -159,6 +177,9 @@ Las dos entidades registran `createdAt` y `updatedAt`.
 | GET    | `/api/health`            | Indica que el servidor está activo   |
 | GET    | `/api/events`            | Lista los eventos con su organizador |
 | POST   | `/api/sessions/register` | Registra un usuario nuevo            |
+| POST   | `/api/sessions/login`    | Inicia sesión y setea la cookie      |
+| GET    | `/api/sessions/current`  | Devuelve el usuario autenticado      |
+| POST   | `/api/sessions/logout`   | Cierra la sesión borrando la cookie  |
 
 ### GET /api/health
 
@@ -231,18 +252,80 @@ Qué hace el registro:
 { "status": "error", "message": "El correo electrónico ya está registrado" }
 ```
 
-### Cómo probarlo
+### POST /api/sessions/login
 
-Con el servidor corriendo, enviar un `POST` a `http://localhost:3000/api/sessions/register` desde Postman, con el body en **raw → JSON**, o desde la terminal:
+Busca el usuario por email y compara la contraseña con el hash guardado. Si algo no coincide, responde siempre el mismo mensaje, sin indicar qué falló.
 
-```bash
-curl -X POST http://localhost:3000/api/sessions/register -H "Content-Type: application/json" -d "{\"first_name\":\"Ana\",\"last_name\":\"Pérez\",\"email\":\"Ana@Mail.com \",\"password\":\"Secreta123\"}"
+Si las credenciales son correctas, genera un JWT con `{ id, email, role }`, firmado con `JWT_SECRET` y con la duración de `JWT_EXPIRES_IN`, y lo guarda en la cookie `currentUser`:
+
+| Opción     | Valor                           |
+| ---------- | ------------------------------- |
+| `httpOnly` | `true`                          |
+| `sameSite` | `lax`                           |
+| `maxAge`   | `3600000` (1 hora)              |
+| `secure`   | `true` solo en `production`     |
+
+**Request**
+
+```json
+{ "email": "ana@mail.com", "password": "Secreta123" }
 ```
+
+**Respuestas**
+
+`200` login correcto, con la cookie `currentUser` en la respuesta:
+
+```json
+{ "status": "success", "message": "Login correcto" }
+```
+
+`401` credenciales incorrectas o faltantes:
+
+```json
+{ "status": "error", "message": "Credenciales inválidas" }
+```
+
+### GET /api/sessions/current
+
+Protegida por el middleware `auth`, que lee la cookie `currentUser`, verifica el JWT y guarda sus datos en `req.user`.
+
+**Respuestas**
+
+`200` con la cookie válida:
+
+```json
+{
+  "status": "success",
+  "payload": { "id": "665f2a...", "email": "ana@mail.com", "role": "user" }
+}
+```
+
+`401` sin cookie, o con el token inválido o expirado:
+
+```json
+{ "status": "error", "message": "No autenticado" }
+```
+
+### POST /api/sessions/logout
+
+Borra la cookie `currentUser`.
+
+`200`:
+
+```json
+{ "status": "success", "message": "Sesión cerrada" }
+```
+
+## Cómo probarlo
+
+Con el servidor corriendo, usar Postman con el body en **raw → JSON**. Postman guarda la cookie del login y la envía sola en los pedidos siguientes; se puede ver o borrar desde **Cookies**.
 
 Casos para verificar:
 
-1. Registro exitoso: `201` y la respuesta sin `password`.
-2. Campos faltantes: `400`.
-3. Email con formato inválido: `400`.
-4. Email ya registrado (repetir el mismo request): `409`.
-5. En MongoDB Atlas, el campo `password` del usuario empieza con `$2b$`, es decir, está hasheado.
+1. Registro exitoso → login → `/current` responde `200` → logout → `/current` responde `401`.
+2. Login con un email inexistente: `401` "Credenciales inválidas".
+3. Login con la contraseña incorrecta: `401` "Credenciales inválidas".
+4. `/current` sin cookie: `401`.
+5. `/current` con el token modificado o expirado: `401`.
+6. Registro con un email ya registrado: `409`.
+7. En MongoDB Atlas, el campo `password` del usuario empieza con `$2b$`, es decir, está hasheado.

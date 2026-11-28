@@ -1,5 +1,6 @@
 import userRepository from "../repositories/users.repository.js";
-import { createHash } from "../utils/hash.js";
+import { createHash, isValidPassword } from "../utils/hash.js";
+import { generateToken } from "../utils/jwt.js";
 
 export const register = async (userData) => {
   if (
@@ -15,13 +16,13 @@ export const register = async (userData) => {
 
   userData.email = userData.email.toLowerCase().trim();
 
-  if (userData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userData.email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userData.email)) {
     const err = new Error("El correo electrónico no es válido");
     err.statusCode = 400;
     throw err;
   }
 
-  if (userData.password && userData.password.length < 6) {
+  if (userData.password.length < 6) {
     const err = new Error("La contraseña debe tener al menos 6 caracteres");
     err.statusCode = 400;
     throw err;
@@ -47,4 +48,22 @@ export const register = async (userData) => {
     email: user.email,
     role: user.role,
   };
+};
+
+export const login = async (email, password) => {
+  if (!email || !password) {
+    const err = new Error("Credenciales inválidas");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  const user = await userRepository.findByEmail(email.toLowerCase().trim());
+
+  if (!user || !(await isValidPassword(password, user.password))) {
+    const err = new Error("Credenciales inválidas");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  return generateToken({ id: user._id, email: user.email, role: user.role });
 };

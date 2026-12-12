@@ -29,6 +29,18 @@ test("register crea el usuario sin devolver password", async () => {
   assert.strictEqual(res.body.payload.password, undefined);
 });
 
+test("register sin campos responde 400", async () => {
+  const res = await request(app).post("/api/sessions/register").send({ first_name: "Test" });
+  assert.strictEqual(res.status, 400);
+  assert.strictEqual(res.body.message, "Faltan campos obligatorios");
+});
+
+test("login sin campos responde 401", async () => {
+  const res = await request(app).post("/api/sessions/login").send({});
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.message, "Credenciales inválidas");
+});
+
 test("register con email repetido responde 409", async () => {
   const res = await request(app).post("/api/sessions/register").send(user);
   assert.strictEqual(res.status, 409);
@@ -83,4 +95,10 @@ test("logout borra la cookie", async () => {
   const res = await request(app).post("/api/sessions/logout").set("Cookie", cookie);
   assert.strictEqual(res.status, 200);
   assert.ok(res.headers["set-cookie"][0].startsWith("currentUser=;"));
+});
+
+test("current después del logout responde 401", async () => {
+  const res = await request(app).get("/api/sessions/current");
+  assert.strictEqual(res.status, 401);
+  assert.strictEqual(res.body.message, "No autenticado");
 });

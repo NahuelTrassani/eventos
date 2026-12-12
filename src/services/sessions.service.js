@@ -49,21 +49,3 @@ export const register = async (userData) => {
     role: user.role,
   };
 };
-
-export const login = async (email, password) => {
-  if (!email || !password) {
-    const err = new Error("Credenciales inválidas");
-    err.statusCode = 401;
-    throw err;
-  }
-
-  const user = await userRepository.findByEmail(email.toLowerCase().trim());
-
-  if (!user || !(await isValidPassword(password, user.password))) {
-    const err = new Error("Credenciales inválidas");
-    err.statusCode = 401;
-    throw err;
-  }
-
-  return generateToken({ id: user._id, email: user.email, role: user.role });
-};

@@ -5,11 +5,14 @@ import eventsRouter from "./routes/events.router.js";
 import { notFound } from "./middlewares/notFound.middleware.js";
 import { errorHandler } from "./middlewares/errorHandler.middleware.js";
 import cookieParser from "cookie-parser";
+import passport from "passport";
+import "./config/passport.config.js";
 
 //prende express
 const app = express();
 app.use(express.json());
 app.use(cookieParser());
+app.use(passport.initialize());
 
 //rutas
 app.use("/api/health", healthRouter);

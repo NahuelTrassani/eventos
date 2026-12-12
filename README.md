@@ -1,12 +1,14 @@
 # API REST - Plataforma de Eventos e Inscripciones
 
-Pre-entrega 3 del curso Programación Backend II (CoderHouse).
+Pre-entrega 4 del curso Programación Backend II (CoderHouse).
 
 API REST construida con Express y MongoDB para publicar eventos y, en las próximas etapas, gestionar inscripciones.
 
 Sobre la base de las entregas anteriores, esta etapa incorpora la **autenticación con JWT y cookies**: login con contraseña verificada con **bcrypt**, generación de un **JWT** guardado en una cookie `httpOnly`, la ruta protegida `GET /api/sessions/current` y el logout.
 
-El registro y el login recorren todas las capas: router, controller, service, repository y DAO. La lógica vive en el service; el hash, la firma del token y la autenticación viven en helpers y middlewares reutilizables. Los errores de toda la API se responden en JSON con un mismo formato, mediante middlewares globales.
+En esta etapa el registro, el login y la ruta `current` pasan por estrategias de Passport. Las rutas y las respuestas son las mismas que en la entrega anterior.
+
+El registro y el login recorren todas las capas: router, controller, service, repository y DAO. El hash, la firma del token y la llamada a Passport viven en helpers y middlewares reutilizables. Los errores de toda la API se responden en JSON con un mismo formato, mediante middlewares globales.
 
 ## Temática
 
@@ -20,6 +22,7 @@ Plataforma general de eventos: recitales, conferencias, talleres y otras activid
 - bcrypt
 - jsonwebtoken
 - cookie-parser
+- passport, passport-local y passport-jwt
 - dotenv
 - pnpm
 - node:test y supertest
@@ -79,7 +82,8 @@ src/
 ├── server.js                       conecta la base y levanta el servidor
 ├── config/
 │   ├── env.config.js               lee y valida las variables de entorno
-│   └── db.config.js                conexión a MongoDB
+│   ├── db.config.js                conexión a MongoDB
+│   └── passport.config.js          estrategias register, login y current
 ├── routes/
 │   ├── health.router.js
 │   ├── events.router.js
@@ -101,7 +105,7 @@ src/
 │   ├── User.js
 │   └── Event.js
 ├── middlewares/
-│   ├── auth.middleware.js          verifica el JWT de la cookie
+│   ├── passportCall.middleware.js  ejecuta una estrategia y responde el error en JSON
 │   ├── notFound.middleware.js      responde 404 a rutas inexistentes
 │   └── errorHandler.middleware.js  responde los errores de toda la API
 └── utils/
@@ -136,11 +140,25 @@ Todas las respuestas de error tienen el mismo formato:
 
 - **Errores de negocio:** el service los lanza con su código HTTP (`400`, `401` o `409`). Los controllers no los capturan: Express 5 los deriva a `errorHandler`, que responde con ese código.
 - **Email duplicado a nivel base** (código `11000` de MongoDB): `errorHandler` responde `409`.
-- **Sin autenticación:** `auth` responde `401` si no hay cookie o el token es inválido o expiró.
+- **Autenticación:** si una estrategia rechaza el pedido, `passportCall` responde `400` en el registro y `401` en el login y en `current`.
 - **Rutas inexistentes:** `notFound` responde `404`.
 - **Errores no controlados**, como un body con JSON mal formado: `errorHandler` responde con su código, o con `500` si es un error interno, sin exponer el detalle.
 
 Los dos middlewares se montan en `app.js` después de las rutas.
+
+## Autenticación con Passport
+
+Passport se inicializa en `app.js` y las estrategias están en `src/config/passport.config.js`.
+
+- `register` (passport-local): valida los datos, controla que el email no exista, hashea la contraseña y crea el usuario con rol `user`.
+- `login` (passport-local): busca el usuario por email y compara la contraseña con bcrypt.
+- `current` (passport-jwt): lee el token de la cookie `currentUser`, lo verifica y deja los datos en `req.user`.
+
+Las rutas llaman a las estrategias con `passportCall`, que usa `passport.authenticate` sin sesión y devuelve los errores en el mismo formato JSON que el resto de la API.
+
+El JWT y la cookie los genera el controller de login, no Passport. El logout solo borra la cookie.
+
+Para sumar Google o GitHub más adelante alcanza con agregar otra estrategia en `passport.config.js`, sin cambiar `app.js`.
 
 ## Entidades
 
@@ -254,7 +272,7 @@ Qué hace el registro:
 
 ### POST /api/sessions/login
 
-Busca el usuario por email y compara la contraseña con el hash guardado. Si algo no coincide, responde siempre el mismo mensaje, sin indicar qué falló.
+Pasa por la estrategia `login`: busca el usuario por email y compara la contraseña con el hash guardado. Si algo no coincide, responde siempre el mismo mensaje, sin indicar qué falló.
 
 Si las credenciales son correctas, genera un JWT con `{ id, email, role }`, firmado con `JWT_SECRET` y con la duración de `JWT_EXPIRES_IN`, y lo guarda en la cookie `currentUser`:
 
@@ -287,7 +305,7 @@ Si las credenciales son correctas, genera un JWT con `{ id, email, role }`, firm
 
 ### GET /api/sessions/current
 
-Protegida por el middleware `auth`, que lee la cookie `currentUser`, verifica el JWT y guarda sus datos en `req.user`.
+Protegida por la estrategia `current`, que lee la cookie `currentUser`, verifica el JWT y guarda sus datos en `req.user`.
 
 **Respuestas**
 

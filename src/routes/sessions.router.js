@@ -5,13 +5,25 @@ import {
   current,
   logout,
 } from "../controllers/sessions.controller.js";
-import { auth } from "../middlewares/auth.middleware.js";
+import { passportCall } from "../middlewares/passportCall.middleware.js";
 
 const router = Router();
 
-router.post("/register", register);
-router.post("/login", login);
-router.get("/current", auth, current);
+//rutas a los endpoints con estrategias de passport
+router.post(
+  "/register",
+  passportCall("register", 400, "Faltan campos obligatorios"),
+  register,
+);
+
+router.post(
+  "/login",
+  passportCall("login", 401, "Credenciales inválidas"),
+  login,
+);
+
+router.get("/current", passportCall("current", 401, "No autenticado"), current);
+
 router.post("/logout", logout);
 
 export default router;

@@ -1,15 +1,16 @@
-import * as sessionsService from "../services/sessions.service.js";
 import config from "../config/env.config.js";
+import { generateToken } from "../utils/jwt.js";
 
 export const register = async (req, res) => {
-  const userData = req.body;
-  const newUser = await sessionsService.register(userData);
-  res.status(201).json({ status: "success", payload: newUser });
+  res.status(201).json({ status: "success", payload: req.user });
 };
 
 export const login = async (req, res) => {
-  const { email, password } = req.body;
-  const token = await sessionsService.login(email, password);
+  const token = generateToken({
+    id: req.user._id,
+    email: req.user.email,
+    role: req.user.role,
+  });
   res.cookie("currentUser", token, {
     httpOnly: true,
     secure: config.nodeEnv === "production",

@@ -11,6 +11,11 @@ class UserDao {
     const user = await User.findOne({ email });
     return user;
   }
+
+  static async getAllUsers() {
+    const users = await User.find().select("-password");
+    return users;
+  }
 }
 
 export default UserDao;

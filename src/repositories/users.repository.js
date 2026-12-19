@@ -12,6 +12,10 @@ class UserRepository {
   async findByEmail(email) {
     return this.dao.findByEmail(email);
   }
+
+  async getAllUsers() {
+    return this.dao.getAllUsers();
+  }
 }
 
 export default new UserRepository(UserDao);

@@ -6,6 +6,7 @@ import {
   logout,
 } from "../controllers/sessions.controller.js";
 import { passportCall } from "../middlewares/passportCall.middleware.js";
+import { auth } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
@@ -22,7 +23,7 @@ router.post(
   login,
 );
 
-router.get("/current", passportCall("current", 401, "No autenticado"), current);
+router.get("/current", auth, current);
 
 router.post("/logout", logout);
 

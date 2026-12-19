@@ -5,8 +5,20 @@ class EventRepository {
     this.dao = dao;
   }
 
-  async getAllEvents() {
-    return this.dao.getAllEvents();
+  async getAllEvents(filter) {
+    return this.dao.getAllEvents(filter);
+  }
+
+  async getEventById(id) {
+    return this.dao.getEventById(id);
+  }
+
+  async createEvent(event) {
+    return this.dao.createEvent(event);
+  }
+
+  async updateEvent(id, data) {
+    return this.dao.updateEvent(id, data);
   }
 }
 

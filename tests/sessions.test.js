@@ -1,9 +1,9 @@
-import { test, before, after } from "node:test";
+import { MongoMemoryServer } from "mongodb-memory-server";
 import assert from "node:assert";
 import request from "supertest";
 import mongoose from "mongoose";
 import app from "../src/app.js";
-import { connectDB } from "../src/config/db.config.js";
+import { test, before, after } from "node:test";
 
 const user = {
   first_name: "Test",
@@ -13,14 +13,16 @@ const user = {
 };
 
 let cookie;
+let mongo;
 
 before(async () => {
-  await connectDB();
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
 });
 
 after(async () => {
-  await mongoose.connection.collection("users").deleteOne({ email: user.email });
   await mongoose.disconnect();
+  await mongo.stop();
 });
 
 test("register crea el usuario sin devolver password", async () => {
@@ -30,7 +32,9 @@ test("register crea el usuario sin devolver password", async () => {
 });
 
 test("register sin campos responde 400", async () => {
-  const res = await request(app).post("/api/sessions/register").send({ first_name: "Test" });
+  const res = await request(app)
+    .post("/api/sessions/register")
+    .send({ first_name: "Test" });
   assert.strictEqual(res.status, 400);
   assert.strictEqual(res.body.message, "Faltan campos obligatorios");
 });
@@ -73,7 +77,9 @@ test("login correcto setea la cookie currentUser", async () => {
 });
 
 test("current con cookie devuelve el usuario", async () => {
-  const res = await request(app).get("/api/sessions/current").set("Cookie", cookie);
+  const res = await request(app)
+    .get("/api/sessions/current")
+    .set("Cookie", cookie);
   assert.strictEqual(res.status, 200);
   assert.strictEqual(res.body.payload.email, user.email);
   assert.strictEqual(res.body.payload.password, undefined);
@@ -92,7 +98,9 @@ test("current con token manipulado responde 401", async () => {
 });
 
 test("logout borra la cookie", async () => {
-  const res = await request(app).post("/api/sessions/logout").set("Cookie", cookie);
+  const res = await request(app)
+    .post("/api/sessions/logout")
+    .set("Cookie", cookie);
   assert.strictEqual(res.status, 200);
   assert.ok(res.headers["set-cookie"][0].startsWith("currentUser=;"));
 });

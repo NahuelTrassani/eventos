@@ -72,7 +72,9 @@ El servidor primero se conecta a la base y después empieza a escuchar. Si la co
 pnpm test
 ```
 
-Los tests de `tests/sessions.test.js` usan la base configurada en `.env` y recorren el flujo de registro, login, `current` y logout, incluidos los casos de error. Al terminar borran el usuario que crean.
+No hace falta `.env` ni levantar el servidor. El script carga las variables de `.env.test` (valores de prueba, sin secretos) y los tests levantan su propia MongoDB en memoria con `mongodb-memory-server`, que se borra al terminar. La primera vez descarga el binario de MongoDB, así que tarda un poco más.
+
+Los tests de `tests/sessions.test.js` recorren el flujo de registro, login, `current` y logout, incluidos los casos de error.
 
 ## Estructura
 

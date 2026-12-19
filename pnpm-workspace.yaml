@@ -1,2 +1,6 @@
 allowBuilds:
   bcrypt: false
+  mongodb-memory-server: true
+minimumReleaseAgeExclude:
+  - mongodb-memory-server-core@11.6.0
+  - mongodb-memory-server@11.6.0
